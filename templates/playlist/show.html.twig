@@ -1,0 +1,59 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ playlist.name }} — Музыкальная библиотека{% endblock %}
+
+{% block body %}
+    <p><a href="{{ path('app_playlist_index') }}">← Все плейлисты</a></p>
+
+    <h2>{{ playlist.name }}</h2>
+    {% if playlist.description %}<p>{{ playlist.description|nl2br }}</p>{% endif %}
+
+    <p>
+        Треков: {{ playlist.tracks|length }} ·
+        <a href="{{ path('app_playlist_export_m3u', {id: playlist.id}) }}">⬇ M3U</a> ·
+        <a href="{{ path('app_playlist_export_zip', {id: playlist.id}) }}">⬇ ZIP с аудиофайлами</a> ·
+        <a href="{{ path('app_playlist_edit', {id: playlist.id}) }}">Изменить</a>
+    </p>
+
+    <h3>Добавить трек</h3>
+    {% if availableTracks is empty %}
+        <p class="muted">Все треки библиотеки уже в плейлисте (или в библиотеке нет треков).</p>
+    {% else %}
+        <form method="POST" action="{{ path('app_playlist_track_add', {id: playlist.id}) }}" class="inline-form">
+            <input type="hidden" name="_token" value="{{ csrf_token('playlist_tracks_' ~ playlist.id) }}">
+            <select name="track_id" required>
+                <option value="" disabled selected>— выберите трек —</option>
+                {% for track in availableTracks %}
+                    <option value="{{ track.id }}">{{ track.artist.name }} — {{ track.title }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit">Добавить</button>
+        </form>
+    {% endif %}
+
+    <h3>Треки плейлиста</h3>
+    <table>
+        <thead>
+            <tr><th>Обложка</th><th>Название</th><th>Исполнитель</th><th>Время</th><th>Плеер</th><th>Управление</th></tr>
+        </thead>
+        <tbody>
+        {% for track in playlist.tracks %}
+            <tr>
+                <td><img class="cover" src="{{ track.coverFilename ? asset('uploads/covers/' ~ track.coverFilename) : asset('images/no-cover.svg') }}" alt=""></td>
+                <td>{{ track.title }}</td>
+                <td>{{ track.artist.name }}</td>
+                <td>{{ track.durationFormatted }}</td>
+                <td><audio controls preload="none" src="{{ asset('uploads/audio/' ~ track.audioFilename) }}"></audio></td>
+                <td class="actions">
+                    <form method="POST" action="{{ path('app_playlist_track_remove', {id: playlist.id, trackId: track.id}) }}">
+                        <input type="hidden" name="_token" value="{{ csrf_token('playlist_tracks_' ~ playlist.id) }}">
+                        <button type="submit">Убрать</button>
+                    </form>
+                </td>
+            </tr>
+        {% else %}
+            <tr><td colspan="6">В плейлисте пока нет треков</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}

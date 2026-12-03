@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ru">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>{% block title %}Музыкальная библиотека{% endblock %}</title>
+        <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎵</text></svg>">
+        <link rel="stylesheet" href="{{ asset('css/water.min.css') }}">
+        <link rel="stylesheet" href="{{ asset('css/app.css') }}">
+        {% block stylesheets %}{% endblock %}
+    </head>
+    <body>
+        <header>
+            <h1>🎵 Музыкальная библиотека</h1>
+            <nav>
+                <a href="{{ path('app_track_index') }}">Треки</a>
+                <a href="{{ path('app_playlist_index') }}">Плейлисты</a>
+                <a href="{{ path('app_artist_index') }}">Исполнители</a>
+                <a href="{{ path('app_genre_index') }}">Жанры</a>
+            </nav>
+            <hr>
+        </header>
+
+        {% for type in ['success', 'error', 'warning', 'info'] %}
+            {% for message in app.flashes(type) %}
+                <div class="flash flash-{{ type }}" role="alert">{{ message }}</div>
+            {% endfor %}
+        {% endfor %}
+
+        {% block body %}{% endblock %}
+    </body>
+</html>

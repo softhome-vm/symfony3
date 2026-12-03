@@ -1,0 +1,50 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Плейлисты — Музыкальная библиотека{% endblock %}
+
+{% block body %}
+    <h2>{{ editPlaylist ? 'Изменить плейлист' : 'Новый плейлист' }}</h2>
+
+    {% include '_errors.html.twig' %}
+
+    <form method="POST" action="{{ editPlaylist ? path('app_playlist_update', {id: editPlaylist.id}) : path('app_playlist_create') }}">
+        <input type="hidden" name="_token" value="{{ csrf_token('playlist_save') }}">
+
+        <label for="name">Название</label>
+        <input type="text" id="name" name="name" value="{{ form.name }}" maxlength="120" required>
+
+        <label for="description">Описание</label>
+        <textarea id="description" name="description" rows="3" maxlength="1000">{{ form.description }}</textarea>
+
+        <button type="submit">{{ editPlaylist ? 'Сохранить изменения' : 'Создать плейлист' }}</button>
+        {% if editPlaylist %}<a href="{{ path('app_playlist_index') }}">Отмена</a>{% endif %}
+    </form>
+
+    <h2>Плейлисты</h2>
+
+    <table>
+        <thead>
+            <tr><th>ID</th><th>Название</th><th>Описание</th><th>Треков</th><th>Управление</th></tr>
+        </thead>
+        <tbody>
+        {% for playlist in playlists %}
+            <tr>
+                <td>{{ playlist.id }}</td>
+                <td><a href="{{ path('app_playlist_show', {id: playlist.id}) }}">{{ playlist.name }}</a></td>
+                <td>{{ playlist.description ? (playlist.description|length > 60 ? playlist.description|slice(0, 60) ~ '…' : playlist.description) : '—' }}</td>
+                <td>{{ playlist.tracks|length }}</td>
+                <td class="actions">
+                    <a href="{{ path('app_playlist_edit', {id: playlist.id}) }}">Изменить</a>
+                    <form method="POST" action="{{ path('app_playlist_delete', {id: playlist.id}) }}"
+                          onsubmit="return confirm('Удалить плейлист «{{ playlist.name|e('js') }}»? Треки останутся в библиотеке.')">
+                        <input type="hidden" name="_token" value="{{ csrf_token('playlist_delete_' ~ playlist.id) }}">
+                        <button type="submit">Удалить</button>
+                    </form>
+                </td>
+            </tr>
+        {% else %}
+            <tr><td colspan="5">Плейлистов пока нет</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}

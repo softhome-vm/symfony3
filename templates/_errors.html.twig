@@ -1,0 +1,10 @@
+{% if errors|length > 0 %}
+    <div class="errors" role="alert">
+        <strong>Исправьте ошибки:</strong>
+        <ul>
+            {% for message in errors %}
+                <li>{{ message }}</li>
+            {% endfor %}
+        </ul>
+    </div>
+{% endif %}

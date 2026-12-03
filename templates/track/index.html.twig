@@ -1,0 +1,159 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Треки — Музыкальная библиотека{% endblock %}
+
+{% block body %}
+    <h2>{{ editTrack ? 'Изменить трек' : 'Новый трек' }}</h2>
+
+    {% include '_errors.html.twig' %}
+
+    {% if artists is empty or genres is empty %}
+        <p class="flash flash-info">Чтобы добавить трек, сначала создайте
+            {% if artists is empty %}<a href="{{ path('app_artist_index') }}">исполнителя</a>{% endif %}
+            {% if artists is empty and genres is empty %} и {% endif %}
+            {% if genres is empty %}<a href="{{ path('app_genre_index') }}">жанр</a>{% endif %}.
+        </p>
+    {% endif %}
+
+    <form method="POST" enctype="multipart/form-data"
+          action="{{ editTrack ? path('app_track_update', {id: editTrack.id}) : path('app_track_create') }}">
+        <input type="hidden" name="_token" value="{{ csrf_token('track_save') }}">
+
+        <label for="title">Название</label>
+        <input type="text" id="title" name="title" value="{{ form.title }}" maxlength="200" required>
+
+        <label for="artist_id">Исполнитель</label>
+        <select id="artist_id" name="artist_id" required>
+            <option value="" disabled {{ form.artist_id == 0 ? 'selected' }}>— выберите исполнителя —</option>
+            {% for artist in artists %}
+                <option value="{{ artist.id }}" {{ form.artist_id == artist.id ? 'selected' }}>{{ artist.name }}</option>
+            {% endfor %}
+        </select>
+
+        <label for="genre_id">Жанр</label>
+        <select id="genre_id" name="genre_id" required>
+            <option value="" disabled {{ form.genre_id == 0 ? 'selected' }}>— выберите жанр —</option>
+            {% for genre in genres %}
+                <option value="{{ genre.id }}" {{ form.genre_id == genre.id ? 'selected' }}>{{ genre.name }}</option>
+            {% endfor %}
+        </select>
+
+        <label for="release_year">Год выпуска</label>
+        <input type="number" id="release_year" name="release_year" value="{{ form.release_year }}" min="1900" max="2100" required>
+
+        <label for="duration">Длительность (мм:сс)</label>
+        <input type="text" id="duration" name="duration" value="{{ form.duration }}" placeholder="3:45" pattern="\d{1,3}:[0-5]\d" required>
+
+        <label for="description">Описание</label>
+        <textarea id="description" name="description" rows="3" maxlength="2000">{{ form.description }}</textarea>
+
+        {% if playlists is not empty %}
+            <fieldset>
+                <legend>Плейлисты</legend>
+                {% for playlist in playlists %}
+                    <label>
+                        <input type="checkbox" name="playlist_ids[]" value="{{ playlist.id }}" {{ playlist.id in form.playlist_ids ? 'checked' }}>
+                        {{ playlist.name }}
+                    </label>
+                {% endfor %}
+            </fieldset>
+        {% endif %}
+
+        <label for="audio">Аудиофайл (MP3, OGG, WAV, FLAC, M4A, до 25 МБ){{ editTrack ? ' — оставьте пустым, чтобы не менять' }}</label>
+        {% if editTrack and editTrack.audioFilename %}
+            <audio controls preload="none" src="{{ asset('uploads/audio/' ~ editTrack.audioFilename) }}"></audio>
+        {% endif %}
+        <input type="file" id="audio" name="audio" accept="audio/*" {{ editTrack ? '' : 'required' }}>
+
+        <label for="cover">Обложка (JPEG, PNG, WEBP или GIF, до 2 МБ)</label>
+        {% if editTrack and editTrack.coverFilename %}
+            <p>
+                <img class="cover-large" src="{{ asset('uploads/covers/' ~ editTrack.coverFilename) }}" alt="Текущая обложка">
+                <label><input type="checkbox" name="remove_cover" value="1"> Удалить текущую обложку</label>
+            </p>
+        {% endif %}
+        <input type="file" id="cover" name="cover" accept="image/jpeg,image/png,image/webp,image/gif">
+
+        <button type="submit">{{ editTrack ? 'Сохранить изменения' : 'Добавить трек' }}</button>
+        {% if editTrack %}
+            <a href="{{ path('app_track_index') }}">Отмена</a>
+        {% endif %}
+    </form>
+
+    <h2>Треки</h2>
+
+    <form method="GET" action="{{ path('app_track_index') }}" class="inline-form">
+        <input type="text" name="search" placeholder="Поиск по названию или исполнителю" value="{{ search }}" size="32">
+        <select name="genre">
+            <option value="">Все жанры</option>
+            {% for genre in genres %}
+                <option value="{{ genre.id }}" {{ genreFilter == genre.id ? 'selected' }}>{{ genre.name }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit">Найти</button>
+        {% if search or genreFilter %}<a href="{{ path('app_track_index') }}">Сбросить</a>{% endif %}
+    </form>
+
+    <p>
+        <a href="{{ path('app_track_export', {search: search, genre: genreFilter}) }}">⬇ Скачать список в CSV</a>
+        <span class="muted">(найдено: {{ tracks|length }})</span>
+    </p>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Обложка</th>
+                <th>Название</th>
+                <th>Исполнитель</th>
+                <th>Жанр</th>
+                <th>Год</th>
+                <th>Время</th>
+                <th>Плейлисты</th>
+                <th>Плеер</th>
+                <th>Управление</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for track in tracks %}
+            <tr>
+                <td>
+                    {% if track.coverFilename %}
+                        <img class="cover" src="{{ asset('uploads/covers/' ~ track.coverFilename) }}" alt="">
+                    {% else %}
+                        <img class="cover" src="{{ asset('images/no-cover.svg') }}" alt="">
+                    {% endif %}
+                </td>
+                <td>
+                    {{ track.title }}
+                    {% if track.description %}<br><small class="muted">{{ track.description|length > 60 ? track.description|slice(0, 60) ~ '…' : track.description }}</small>{% endif %}
+                </td>
+                <td>{{ track.artist.name }}</td>
+                <td>{{ track.genre.name }}</td>
+                <td>{{ track.releaseYear }}</td>
+                <td>{{ track.durationFormatted }}</td>
+                <td>
+                    {% for playlist in track.playlists %}
+                        <a href="{{ path('app_playlist_show', {id: playlist.id}) }}">{{ playlist.name }}</a>{{ not loop.last ? ', ' }}
+                    {% else %}
+                        <span class="muted">—</span>
+                    {% endfor %}
+                </td>
+                <td><audio controls preload="none" src="{{ asset('uploads/audio/' ~ track.audioFilename) }}"></audio></td>
+                <td class="actions">
+                    <a href="{{ path('app_track_download', {id: track.id}) }}">Скачать</a>
+                    <a href="{{ path('app_track_edit', {id: track.id}) }}">Изменить</a>
+                    <form method="POST" action="{{ path('app_track_delete', {id: track.id}) }}"
+                          onsubmit="return confirm('Удалить трек «{{ track.title|e('js') }}»?')">
+                        <input type="hidden" name="_token" value="{{ csrf_token('track_delete_' ~ track.id) }}">
+                        <button type="submit">Удалить</button>
+                    </form>
+                </td>
+            </tr>
+        {% else %}
+            <tr>
+                <td colspan="9">{{ search or genreFilter ? 'Ничего не найдено' : 'Треков пока нет — добавьте первый' }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}

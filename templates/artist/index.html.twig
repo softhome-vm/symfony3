@@ -1,0 +1,50 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Исполнители — Музыкальная библиотека{% endblock %}
+
+{% block body %}
+    <h2>{{ editArtist ? 'Изменить исполнителя' : 'Новый исполнитель' }}</h2>
+
+    {% include '_errors.html.twig' %}
+
+    <form method="POST" action="{{ editArtist ? path('app_artist_update', {id: editArtist.id}) : path('app_artist_create') }}">
+        <input type="hidden" name="_token" value="{{ csrf_token('artist_save') }}">
+
+        <label for="name">Имя / название группы</label>
+        <input type="text" id="name" name="name" value="{{ form.name }}" maxlength="150" required>
+
+        <label for="country">Страна</label>
+        <input type="text" id="country" name="country" value="{{ form.country }}" maxlength="100">
+
+        <button type="submit">{{ editArtist ? 'Сохранить изменения' : 'Добавить исполнителя' }}</button>
+        {% if editArtist %}<a href="{{ path('app_artist_index') }}">Отмена</a>{% endif %}
+    </form>
+
+    <h2>Исполнители</h2>
+
+    <table>
+        <thead>
+            <tr><th>ID</th><th>Имя</th><th>Страна</th><th>Треков</th><th>Управление</th></tr>
+        </thead>
+        <tbody>
+        {% for artist in artists %}
+            <tr>
+                <td>{{ artist.id }}</td>
+                <td>{{ artist.name }}</td>
+                <td>{{ artist.country ?: '—' }}</td>
+                <td>{{ artist.tracks|length }}</td>
+                <td class="actions">
+                    <a href="{{ path('app_artist_edit', {id: artist.id}) }}">Изменить</a>
+                    <form method="POST" action="{{ path('app_artist_delete', {id: artist.id}) }}"
+                          onsubmit="return confirm('Удалить исполнителя «{{ artist.name|e('js') }}»?')">
+                        <input type="hidden" name="_token" value="{{ csrf_token('artist_delete_' ~ artist.id) }}">
+                        <button type="submit">Удалить</button>
+                    </form>
+                </td>
+            </tr>
+        {% else %}
+            <tr><td colspan="5">Исполнителей пока нет</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}

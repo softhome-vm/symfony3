@@ -1,0 +1,46 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Жанры — Музыкальная библиотека{% endblock %}
+
+{% block body %}
+    <h2>{{ editGenre ? 'Изменить жанр' : 'Новый жанр' }}</h2>
+
+    {% include '_errors.html.twig' %}
+
+    <form method="POST" action="{{ editGenre ? path('app_genre_update', {id: editGenre.id}) : path('app_genre_create') }}">
+        <input type="hidden" name="_token" value="{{ csrf_token('genre_save') }}">
+
+        <label for="name">Название жанра</label>
+        <input type="text" id="name" name="name" value="{{ form.name }}" maxlength="80" required>
+
+        <button type="submit">{{ editGenre ? 'Сохранить изменения' : 'Добавить жанр' }}</button>
+        {% if editGenre %}<a href="{{ path('app_genre_index') }}">Отмена</a>{% endif %}
+    </form>
+
+    <h2>Жанры</h2>
+
+    <table>
+        <thead>
+            <tr><th>ID</th><th>Название</th><th>Треков</th><th>Управление</th></tr>
+        </thead>
+        <tbody>
+        {% for genre in genres %}
+            <tr>
+                <td>{{ genre.id }}</td>
+                <td>{{ genre.name }}</td>
+                <td>{{ genre.tracks|length }}</td>
+                <td class="actions">
+                    <a href="{{ path('app_genre_edit', {id: genre.id}) }}">Изменить</a>
+                    <form method="POST" action="{{ path('app_genre_delete', {id: genre.id}) }}"
+                          onsubmit="return confirm('Удалить жанр «{{ genre.name|e('js') }}»?')">
+                        <input type="hidden" name="_token" value="{{ csrf_token('genre_delete_' ~ genre.id) }}">
+                        <button type="submit">Удалить</button>
+                    </form>
+                </td>
+            </tr>
+        {% else %}
+            <tr><td colspan="4">Жанров пока нет</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}
