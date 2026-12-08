@@ -74,10 +74,10 @@ final class TrackController extends AbstractController
         $errors = $this->save($track, $request, true);
 
         if ([] !== $errors) {
-            return $this->renderPage($request, null, $errors, $request->request->all(), Response::HTTP_UNPROCESSABLE_ENTITY);
+            return $this->renderPage($request, null, $errors);
         }
 
-        $this->addFlash('success', sprintf('Трек «%s» добавлен в библиотеку', $track->getTitle()));
+        $this->addFlash('success', 'Трек «'.$track->getTitle().'» добавлен в библиотеку');
 
         return $this->redirectToRoute('app_track_index');
     }
@@ -88,12 +88,10 @@ final class TrackController extends AbstractController
         $errors = $this->save($track, $request, false);
 
         if ([] !== $errors) {
-            $this->entityManager->refresh($track);
-
-            return $this->renderPage($request, $track, $errors, $request->request->all(), Response::HTTP_UNPROCESSABLE_ENTITY);
+            return $this->renderPage($request, $track, $errors);
         }
 
-        $this->addFlash('success', sprintf('Трек «%s» обновлён', $track->getTitle()));
+        $this->addFlash('success', 'Трек «'.$track->getTitle().'» обновлён');
 
         return $this->redirectToRoute('app_track_index');
     }
@@ -114,10 +112,10 @@ final class TrackController extends AbstractController
         $this->entityManager->remove($track);
         $this->entityManager->flush();
 
-        $this->files->remove($audio, FileUploader::AUDIO);
-        $this->files->remove($cover, FileUploader::COVERS);
+        $this->files->remove($audio, 'audio');
+        $this->files->remove($cover, 'covers');
 
-        $this->addFlash('success', sprintf('Трек «%s» удалён, файлы очищены с диска', $title));
+        $this->addFlash('success', 'Трек «'.$title.'» удалён, файлы очищены с диска');
 
         return $this->redirectToRoute('app_track_index');
     }
@@ -127,22 +125,18 @@ final class TrackController extends AbstractController
     {
         $audio = $track->getAudioFilename();
 
-        if (!$this->files->exists($audio, FileUploader::AUDIO)) {
-            $this->addFlash('error', sprintf('Аудиофайл трека «%s» не найден на диске', $track->getTitle()));
+        if (!$this->files->exists($audio, 'audio')) {
+            $this->addFlash('error', 'Аудиофайл трека «'.$track->getTitle().'» не найден на диске');
 
             return $this->redirectToRoute('app_track_index');
         }
 
-        return $this->file($this->files->path((string) $audio, FileUploader::AUDIO), $this->exporter->entryName($track));
+        return $this->file($this->files->path((string) $audio, 'audio'), $this->exporter->entryName($track));
     }
 
     /** @return string[] */
     private function save(Track $track, Request $request, bool $isNew): array
     {
-        if (0 === $request->request->count() && 0 === $request->files->count() && (int) $request->server->get('CONTENT_LENGTH') > 0) {
-            return ['Размер отправленных данных превышает лимит сервера (post_max_size). Выберите файл поменьше'];
-        }
-
         $errors = [];
 
         if (!$this->isCsrfTokenValid('track_save', (string) $request->request->get('_token'))) {
@@ -158,17 +152,20 @@ final class TrackController extends AbstractController
         $track->setArtist($this->artists->find($this->toInt($request->request->get('artist_id')) ?? 0));
         $track->setGenre($this->genres->find($this->toInt($request->request->get('genre_id')) ?? 0));
 
-        $errors = array_merge($errors, $this->validator->errors($track));
+        foreach ($this->validator->errors($track) as $error) {
+            $errors[] = $error;
+        }
 
         $audioFile = $this->uploadedFile($request, 'audio');
         $coverFile = $this->uploadedFile($request, 'cover');
         $removeCover = '1' === (string) $request->request->get('remove_cover');
 
-        $errors = array_merge(
-            $errors,
-            $this->files->validate($audioFile, FileUploader::AUDIO, $isNew),
-            $this->files->validate($coverFile, FileUploader::COVERS, false),
-        );
+        foreach ($this->files->validate($audioFile, 'audio', $isNew) as $error) {
+            $errors[] = $error;
+        }
+        foreach ($this->files->validate($coverFile, 'covers', false) as $error) {
+            $errors[] = $error;
+        }
 
         if ([] !== $errors) {
             return $errors;
@@ -180,12 +177,12 @@ final class TrackController extends AbstractController
         $newCover = null;
 
         if (null !== $audioFile) {
-            $newAudio = $this->files->upload($audioFile, FileUploader::AUDIO);
+            $newAudio = $this->files->upload($audioFile, 'audio');
             $track->setAudioFilename($newAudio);
         }
 
         if (null !== $coverFile) {
-            $newCover = $this->files->upload($coverFile, FileUploader::COVERS);
+            $newCover = $this->files->upload($coverFile, 'covers');
             $track->setCoverFilename($newCover);
         } elseif ($removeCover) {
             $track->setCoverFilename(null);
@@ -197,17 +194,17 @@ final class TrackController extends AbstractController
             $this->entityManager->persist($track);
             $this->entityManager->flush();
         } catch (UniqueConstraintViolationException) {
-            $this->files->remove($newAudio, FileUploader::AUDIO);
-            $this->files->remove($newCover, FileUploader::COVERS);
+            $this->files->remove($newAudio, 'audio');
+            $this->files->remove($newCover, 'covers');
 
             return ['Не удалось сохранить: такой трек уже существует'];
         }
 
         if (null !== $newAudio) {
-            $this->files->remove($oldAudio, FileUploader::AUDIO);
+            $this->files->remove($oldAudio, 'audio');
         }
         if ($oldCover !== $track->getCoverFilename()) {
-            $this->files->remove($oldCover, FileUploader::COVERS);
+            $this->files->remove($oldCover, 'covers');
         }
 
         return [];
@@ -215,8 +212,19 @@ final class TrackController extends AbstractController
 
     private function syncPlaylists(Track $track, Request $request): void
     {
-        $ids = array_filter(array_map($this->toInt(...), (array) $request->request->all('playlist_ids')));
-        $selected = [] === $ids ? [] : $this->playlists->findBy(['id' => array_values($ids)]);
+        $selected = [];
+
+        foreach ($request->request->all('playlist_ids') as $value) {
+            $id = $this->toInt($value);
+            if (null === $id) {
+                continue;
+            }
+
+            $playlist = $this->playlists->find($id);
+            if (null !== $playlist) {
+                $selected[] = $playlist;
+            }
+        }
 
         foreach ($track->getPlaylists()->toArray() as $playlist) {
             if (!\in_array($playlist, $selected, true)) {
@@ -237,17 +245,11 @@ final class TrackController extends AbstractController
         return $this->tracks->search($search, $genre);
     }
 
-    /**
-     * @param string[]             $errors
-     * @param array<string, mixed> $old
-     */
-    private function renderPage(
-        Request $request,
-        ?Track $editTrack,
-        array $errors = [],
-        array $old = [],
-        int $status = Response::HTTP_OK,
-    ): Response {
+    private function renderPage(Request $request, ?Track $editTrack, array $errors = []): Response
+    {
+        $old = [] !== $errors ? $request->request->all() : [];
+        $status = [] !== $errors ? Response::HTTP_UNPROCESSABLE_ENTITY : Response::HTTP_OK;
+
         if ([] !== $old) {
             $form = [
                 'title' => (string) ($old['title'] ?? ''),
@@ -256,8 +258,11 @@ final class TrackController extends AbstractController
                 'description' => (string) ($old['description'] ?? ''),
                 'artist_id' => (int) ($old['artist_id'] ?? 0),
                 'genre_id' => (int) ($old['genre_id'] ?? 0),
-                'playlist_ids' => array_map('intval', (array) ($old['playlist_ids'] ?? [])),
+                'playlist_ids' => [],
             ];
+            foreach ((array) ($old['playlist_ids'] ?? []) as $id) {
+                $form['playlist_ids'][] = (int) $id;
+            }
         } else {
             $form = [
                 'title' => $editTrack?->getTitle() ?? '',
@@ -266,8 +271,13 @@ final class TrackController extends AbstractController
                 'description' => $editTrack?->getDescription() ?? '',
                 'artist_id' => $editTrack?->getArtist()?->getId() ?? 0,
                 'genre_id' => $editTrack?->getGenre()?->getId() ?? 0,
-                'playlist_ids' => $editTrack ? $editTrack->getPlaylists()->map(static fn ($p) => $p->getId())->toArray() : [],
+                'playlist_ids' => [],
             ];
+            if (null !== $editTrack) {
+                foreach ($editTrack->getPlaylists() as $playlist) {
+                    $form['playlist_ids'][] = $playlist->getId();
+                }
+            }
         }
 
         $genreFilter = $this->toInt($request->query->get('genre'));
@@ -296,15 +306,23 @@ final class TrackController extends AbstractController
     {
         $value = trim((string) $value);
 
-        return '' !== $value && 1 === preg_match('/^-?\d+$/', $value) ? (int) $value : null;
+        return ctype_digit($value) ? (int) $value : null;
     }
 
     private function parseDuration(string $value): ?int
     {
-        if (1 !== preg_match('/^(\d{1,3}):([0-5]\d)$/', trim($value), $m)) {
+        $parts = explode(':', trim($value));
+
+        if (2 !== count($parts)) {
+            return null;
+        }
+        if (!ctype_digit($parts[0]) || !ctype_digit($parts[1])) {
+            return null;
+        }
+        if ((int) $parts[1] > 59) {
             return null;
         }
 
-        return (int) $m[1] * 60 + (int) $m[2];
+        return (int) $parts[0] * 60 + (int) $parts[1];
     }
 }

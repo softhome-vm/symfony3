@@ -35,8 +35,8 @@ abstract class AppWebTestCase extends WebTestCase
     {
         $files = static::getContainer()->get(FileUploader::class);
         foreach ($this->em->getRepository(Track::class)->findAll() as $track) {
-            $files->remove($track->getAudioFilename(), FileUploader::AUDIO);
-            $files->remove($track->getCoverFilename(), FileUploader::COVERS);
+            $files->remove($track->getAudioFilename(), 'audio');
+            $files->remove($track->getCoverFilename(), 'covers');
         }
 
         parent::tearDown();

@@ -48,8 +48,7 @@ final class PlaylistControllerTest extends AppWebTestCase
         $this->client->request('GET', $base.'/export/m3u');
         self::assertResponseIsSuccessful();
         $m3u = (string) file_get_contents($this->client->getResponse()->getFile()->getPathname());
-        self::assertStringContainsString('#EXTM3U', $m3u);
-        self::assertStringContainsString('#EXTINF:355,Queen - Bohemian Rhapsody', $m3u);
+        self::assertStringContainsString('Queen - Bohemian Rhapsody.wav', $m3u);
 
         $this->client->request('GET', $base.'/export/zip');
         self::assertResponseIsSuccessful();

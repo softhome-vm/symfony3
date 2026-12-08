@@ -21,15 +21,15 @@ final class GenreController extends AbstractController
     }
 
     #[Route('/genres', name: 'app_genre_index', methods: ['GET'])]
-    public function index(): Response
+    public function index(Request $request): Response
     {
-        return $this->renderPage(null);
+        return $this->renderPage($request, null);
     }
 
     #[Route('/genres/{id}/edit', name: 'app_genre_edit', requirements: ['id' => '\d+'], methods: ['GET'])]
-    public function edit(Genre $genre): Response
+    public function edit(Genre $genre, Request $request): Response
     {
-        return $this->renderPage($genre);
+        return $this->renderPage($request, $genre);
     }
 
     #[Route('/genres/create', name: 'app_genre_create', methods: ['POST'])]
@@ -39,10 +39,10 @@ final class GenreController extends AbstractController
         $errors = $this->save($genre, $request);
 
         if ([] !== $errors) {
-            return $this->renderPage(null, $errors, $request->request->all(), Response::HTTP_UNPROCESSABLE_ENTITY);
+            return $this->renderPage($request, null, $errors);
         }
 
-        $this->addFlash('success', sprintf('Жанр «%s» добавлен', $genre->getName()));
+        $this->addFlash('success', 'Жанр «'.$genre->getName().'» добавлен');
 
         return $this->redirectToRoute('app_genre_index');
     }
@@ -53,12 +53,10 @@ final class GenreController extends AbstractController
         $errors = $this->save($genre, $request);
 
         if ([] !== $errors) {
-            $this->entityManager->refresh($genre);
-
-            return $this->renderPage($genre, $errors, $request->request->all(), Response::HTTP_UNPROCESSABLE_ENTITY);
+            return $this->renderPage($request, $genre, $errors);
         }
 
-        $this->addFlash('success', sprintf('Жанр «%s» обновлён', $genre->getName()));
+        $this->addFlash('success', 'Жанр «'.$genre->getName().'» обновлён');
 
         return $this->redirectToRoute('app_genre_index');
     }
@@ -74,7 +72,7 @@ final class GenreController extends AbstractController
 
         $tracksCount = $genre->getTracks()->count();
         if ($tracksCount > 0) {
-            $this->addFlash('warning', sprintf('Жанр «%s» используется в треках (%d) — удаление отменено', $genre->getName(), $tracksCount));
+            $this->addFlash('warning', 'Жанр «'.$genre->getName().'» используется в треках ('.$tracksCount.') — удаление отменено');
 
             return $this->redirectToRoute('app_genre_index');
         }
@@ -83,7 +81,7 @@ final class GenreController extends AbstractController
         $this->entityManager->remove($genre);
         $this->entityManager->flush();
 
-        $this->addFlash('success', sprintf('Жанр «%s» удалён', $name));
+        $this->addFlash('success', 'Жанр «'.$name.'» удалён');
 
         return $this->redirectToRoute('app_genre_index');
     }
@@ -99,7 +97,9 @@ final class GenreController extends AbstractController
 
         $genre->setName(trim((string) $request->request->get('name', '')));
 
-        $errors = array_merge($errors, $this->validator->errors($genre));
+        foreach ($this->validator->errors($genre) as $error) {
+            $errors[] = $error;
+        }
 
         if ([] !== $errors) {
             return $errors;
@@ -111,15 +111,16 @@ final class GenreController extends AbstractController
         return [];
     }
 
-    /**
-     * @param string[]             $errors
-     * @param array<string, mixed> $old
-     */
-    private function renderPage(?Genre $editGenre, array $errors = [], array $old = [], int $status = Response::HTTP_OK): Response
+    private function renderPage(Request $request, ?Genre $editGenre, array $errors = []): Response
     {
-        $form = [
-            'name' => [] !== $old ? (string) ($old['name'] ?? '') : ($editGenre?->getName() ?? ''),
-        ];
+        $old = [] !== $errors ? $request->request->all() : [];
+        $status = [] !== $errors ? Response::HTTP_UNPROCESSABLE_ENTITY : Response::HTTP_OK;
+
+        if ([] !== $old) {
+            $form = ['name' => (string) ($old['name'] ?? '')];
+        } else {
+            $form = ['name' => $editGenre?->getName() ?? ''];
+        }
 
         return $this->render('genre/index.html.twig', [
             'genres' => $this->genres->findAllSorted(),

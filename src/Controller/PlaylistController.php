@@ -9,7 +9,6 @@ use App\Repository\TrackRepository;
 use App\Service\EntityValidator;
 use App\Service\LibraryExporter;
 use Doctrine\ORM\EntityManagerInterface;
-use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -27,18 +26,21 @@ final class PlaylistController extends AbstractController
     }
 
     #[Route('/playlists', name: 'app_playlist_index', methods: ['GET'])]
-    public function index(): Response
+    public function index(Request $request): Response
     {
-        return $this->renderPage(null);
+        return $this->renderPage($request, null);
     }
 
     #[Route('/playlists/{id}', name: 'app_playlist_show', requirements: ['id' => '\d+'], methods: ['GET'])]
     public function show(Playlist $playlist): Response
     {
-        $available = array_values(array_filter(
-            $this->tracks->search(),
-            static fn (Track $track) => !$playlist->getTracks()->contains($track),
-        ));
+        $available = [];
+
+        foreach ($this->tracks->search() as $track) {
+            if (!$playlist->getTracks()->contains($track)) {
+                $available[] = $track;
+            }
+        }
 
         return $this->render('playlist/show.html.twig', [
             'playlist' => $playlist,
@@ -47,9 +49,9 @@ final class PlaylistController extends AbstractController
     }
 
     #[Route('/playlists/{id}/edit', name: 'app_playlist_edit', requirements: ['id' => '\d+'], methods: ['GET'])]
-    public function edit(Playlist $playlist): Response
+    public function edit(Playlist $playlist, Request $request): Response
     {
-        return $this->renderPage($playlist);
+        return $this->renderPage($request, $playlist);
     }
 
     #[Route('/playlists/create', name: 'app_playlist_create', methods: ['POST'])]
@@ -59,10 +61,10 @@ final class PlaylistController extends AbstractController
         $errors = $this->save($playlist, $request);
 
         if ([] !== $errors) {
-            return $this->renderPage(null, $errors, $request->request->all(), Response::HTTP_UNPROCESSABLE_ENTITY);
+            return $this->renderPage($request, null, $errors);
         }
 
-        $this->addFlash('success', sprintf('Плейлист «%s» создан', $playlist->getName()));
+        $this->addFlash('success', 'Плейлист «'.$playlist->getName().'» создан');
 
         return $this->redirectToRoute('app_playlist_show', ['id' => $playlist->getId()]);
     }
@@ -73,12 +75,10 @@ final class PlaylistController extends AbstractController
         $errors = $this->save($playlist, $request);
 
         if ([] !== $errors) {
-            $this->entityManager->refresh($playlist);
-
-            return $this->renderPage($playlist, $errors, $request->request->all(), Response::HTTP_UNPROCESSABLE_ENTITY);
+            return $this->renderPage($request, $playlist, $errors);
         }
 
-        $this->addFlash('success', sprintf('Плейлист «%s» обновлён', $playlist->getName()));
+        $this->addFlash('success', 'Плейлист «'.$playlist->getName().'» обновлён');
 
         return $this->redirectToRoute('app_playlist_index');
     }
@@ -98,7 +98,7 @@ final class PlaylistController extends AbstractController
         $this->entityManager->remove($playlist);
         $this->entityManager->flush();
 
-        $this->addFlash('success', sprintf('Плейлист «%s» удалён (треки в библиотеке сохранены: %d)', $name, $count));
+        $this->addFlash('success', 'Плейлист «'.$name.'» удалён (треки в библиотеке сохранены: '.$count.')');
 
         return $this->redirectToRoute('app_playlist_index');
     }
@@ -117,22 +117,19 @@ final class PlaylistController extends AbstractController
         if (null === $track) {
             $this->addFlash('error', 'Выберите трек, который нужно добавить');
         } elseif ($playlist->getTracks()->contains($track)) {
-            $this->addFlash('info', sprintf('Трек «%s» уже есть в плейлисте', $track->getTitle()));
+            $this->addFlash('info', 'Трек «'.$track->getTitle().'» уже есть в плейлисте');
         } else {
             $track->addPlaylist($playlist);
             $this->entityManager->flush();
-            $this->addFlash('success', sprintf('Трек «%s» добавлен в плейлист', $track->getTitle()));
+            $this->addFlash('success', 'Трек «'.$track->getTitle().'» добавлен в плейлист');
         }
 
         return $this->redirectToRoute('app_playlist_show', ['id' => $playlist->getId()]);
     }
 
-    #[Route('/playlists/{id}/tracks/{trackId}/remove', name: 'app_playlist_track_remove', requirements: ['id' => '\d+', 'trackId' => '\d+'], methods: ['POST'])]
-    public function removeTrack(
-        Playlist $playlist,
-        #[MapEntity(id: 'trackId')] Track $track,
-        Request $request,
-    ): Response {
+    #[Route('/playlists/{id}/tracks/{track}/remove', name: 'app_playlist_track_remove', requirements: ['id' => '\d+', 'track' => '\d+'], methods: ['POST'])]
+    public function removeTrack(Playlist $playlist, Track $track, Request $request): Response
+    {
         if (!$this->isCsrfTokenValid('playlist_tracks_'.$playlist->getId(), (string) $request->request->get('_token'))) {
             $this->addFlash('error', 'Неверный CSRF-токен, обновите страницу и попробуйте снова');
 
@@ -142,7 +139,7 @@ final class PlaylistController extends AbstractController
         $track->removePlaylist($playlist);
         $this->entityManager->flush();
 
-        $this->addFlash('success', sprintf('Трек «%s» убран из плейлиста', $track->getTitle()));
+        $this->addFlash('success', 'Трек «'.$track->getTitle().'» убран из плейлиста');
 
         return $this->redirectToRoute('app_playlist_show', ['id' => $playlist->getId()]);
     }
@@ -192,7 +189,9 @@ final class PlaylistController extends AbstractController
         $playlist->setName(trim((string) $request->request->get('name', '')));
         $playlist->setDescription('' === $description ? null : $description);
 
-        $errors = array_merge($errors, $this->validator->errors($playlist));
+        foreach ($this->validator->errors($playlist) as $error) {
+            $errors[] = $error;
+        }
 
         if ([] !== $errors) {
             return $errors;
@@ -204,15 +203,22 @@ final class PlaylistController extends AbstractController
         return [];
     }
 
-    /**
-     * @param string[]             $errors
-     * @param array<string, mixed> $old
-     */
-    private function renderPage(?Playlist $editPlaylist, array $errors = [], array $old = [], int $status = Response::HTTP_OK): Response
+    private function renderPage(Request $request, ?Playlist $editPlaylist, array $errors = []): Response
     {
-        $form = [] !== $old
-            ? ['name' => (string) ($old['name'] ?? ''), 'description' => (string) ($old['description'] ?? '')]
-            : ['name' => $editPlaylist?->getName() ?? '', 'description' => $editPlaylist?->getDescription() ?? ''];
+        $old = [] !== $errors ? $request->request->all() : [];
+        $status = [] !== $errors ? Response::HTTP_UNPROCESSABLE_ENTITY : Response::HTTP_OK;
+
+        if ([] !== $old) {
+            $form = [
+                'name' => (string) ($old['name'] ?? ''),
+                'description' => (string) ($old['description'] ?? ''),
+            ];
+        } else {
+            $form = [
+                'name' => $editPlaylist?->getName() ?? '',
+                'description' => $editPlaylist?->getDescription() ?? '',
+            ];
+        }
 
         return $this->render('playlist/index.html.twig', [
             'playlists' => $this->playlists->findAllSorted(),

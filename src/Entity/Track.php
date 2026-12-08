@@ -140,7 +140,10 @@ class Track
             return '';
         }
 
-        return sprintf('%d:%02d', intdiv($this->durationSeconds, 60), $this->durationSeconds % 60);
+        $minutes = intdiv($this->durationSeconds, 60);
+        $seconds = $this->durationSeconds % 60;
+
+        return $minutes.':'.($seconds < 10 ? '0'.$seconds : (string) $seconds);
     }
 
     public function getDescription(): ?string

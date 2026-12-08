@@ -45,7 +45,7 @@
                 <td>{{ track.durationFormatted }}</td>
                 <td><audio controls preload="none" src="{{ asset('uploads/audio/' ~ track.audioFilename) }}"></audio></td>
                 <td class="actions">
-                    <form method="POST" action="{{ path('app_playlist_track_remove', {id: playlist.id, trackId: track.id}) }}">
+                    <form method="POST" action="{{ path('app_playlist_track_remove', {id: playlist.id, track: track.id}) }}">
                         <input type="hidden" name="_token" value="{{ csrf_token('playlist_tracks_' ~ playlist.id) }}">
                         <button type="submit">Убрать</button>
                     </form>

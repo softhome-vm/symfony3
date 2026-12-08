@@ -21,15 +21,15 @@ final class ArtistController extends AbstractController
     }
 
     #[Route('/artists', name: 'app_artist_index', methods: ['GET'])]
-    public function index(): Response
+    public function index(Request $request): Response
     {
-        return $this->renderPage(null);
+        return $this->renderPage($request, null);
     }
 
     #[Route('/artists/{id}/edit', name: 'app_artist_edit', requirements: ['id' => '\d+'], methods: ['GET'])]
-    public function edit(Artist $artist): Response
+    public function edit(Artist $artist, Request $request): Response
     {
-        return $this->renderPage($artist);
+        return $this->renderPage($request, $artist);
     }
 
     #[Route('/artists/create', name: 'app_artist_create', methods: ['POST'])]
@@ -39,10 +39,10 @@ final class ArtistController extends AbstractController
         $errors = $this->save($artist, $request);
 
         if ([] !== $errors) {
-            return $this->renderPage(null, $errors, $request->request->all(), Response::HTTP_UNPROCESSABLE_ENTITY);
+            return $this->renderPage($request, null, $errors);
         }
 
-        $this->addFlash('success', sprintf('Исполнитель «%s» добавлен', $artist->getName()));
+        $this->addFlash('success', 'Исполнитель «'.$artist->getName().'» добавлен');
 
         return $this->redirectToRoute('app_artist_index');
     }
@@ -53,12 +53,10 @@ final class ArtistController extends AbstractController
         $errors = $this->save($artist, $request);
 
         if ([] !== $errors) {
-            $this->entityManager->refresh($artist);
-
-            return $this->renderPage($artist, $errors, $request->request->all(), Response::HTTP_UNPROCESSABLE_ENTITY);
+            return $this->renderPage($request, $artist, $errors);
         }
 
-        $this->addFlash('success', sprintf('Исполнитель «%s» обновлён', $artist->getName()));
+        $this->addFlash('success', 'Исполнитель «'.$artist->getName().'» обновлён');
 
         return $this->redirectToRoute('app_artist_index');
     }
@@ -74,7 +72,7 @@ final class ArtistController extends AbstractController
 
         $tracksCount = $artist->getTracks()->count();
         if ($tracksCount > 0) {
-            $this->addFlash('error', sprintf('Нельзя удалить «%s»: у исполнителя есть треки (%d). Сначала удалите или переназначьте их', $artist->getName(), $tracksCount));
+            $this->addFlash('error', 'Нельзя удалить «'.$artist->getName().'»: у исполнителя есть треки ('.$tracksCount.'). Сначала удалите или переназначьте их');
 
             return $this->redirectToRoute('app_artist_index');
         }
@@ -83,7 +81,7 @@ final class ArtistController extends AbstractController
         $this->entityManager->remove($artist);
         $this->entityManager->flush();
 
-        $this->addFlash('success', sprintf('Исполнитель «%s» удалён', $name));
+        $this->addFlash('success', 'Исполнитель «'.$name.'» удалён');
 
         return $this->redirectToRoute('app_artist_index');
     }
@@ -101,7 +99,9 @@ final class ArtistController extends AbstractController
         $artist->setName(trim((string) $request->request->get('name', '')));
         $artist->setCountry('' === $country ? null : $country);
 
-        $errors = array_merge($errors, $this->validator->errors($artist));
+        foreach ($this->validator->errors($artist) as $error) {
+            $errors[] = $error;
+        }
 
         if ([] !== $errors) {
             return $errors;
@@ -113,15 +113,22 @@ final class ArtistController extends AbstractController
         return [];
     }
 
-    /**
-     * @param string[]             $errors
-     * @param array<string, mixed> $old
-     */
-    private function renderPage(?Artist $editArtist, array $errors = [], array $old = [], int $status = Response::HTTP_OK): Response
+    private function renderPage(Request $request, ?Artist $editArtist, array $errors = []): Response
     {
-        $form = [] !== $old
-            ? ['name' => (string) ($old['name'] ?? ''), 'country' => (string) ($old['country'] ?? '')]
-            : ['name' => $editArtist?->getName() ?? '', 'country' => $editArtist?->getCountry() ?? ''];
+        $old = [] !== $errors ? $request->request->all() : [];
+        $status = [] !== $errors ? Response::HTTP_UNPROCESSABLE_ENTITY : Response::HTTP_OK;
+
+        if ([] !== $old) {
+            $form = [
+                'name' => (string) ($old['name'] ?? ''),
+                'country' => (string) ($old['country'] ?? ''),
+            ];
+        } else {
+            $form = [
+                'name' => $editArtist?->getName() ?? '',
+                'country' => $editArtist?->getCountry() ?? '',
+            ];
+        }
 
         return $this->render('artist/index.html.twig', [
             'artists' => $this->artists->findAllSorted(),

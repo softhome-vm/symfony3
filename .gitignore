@@ -5,7 +5,10 @@
 /.env.*.local
 /config/secrets/prod/prod.decrypt.private.php
 /public/bundles/
-/var/
+/var/*
+!/var/export/
+/var/export/*
+!/var/export/.gitkeep
 /vendor/
 ###< symfony/framework-bundle ###
 
@@ -16,6 +19,8 @@
 
 /public/uploads/*
 !/public/uploads/.gitkeep
+!/public/uploads/audio/
+!/public/uploads/covers/
 
 /.idea/
 /.vscode/
